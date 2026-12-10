@@ -1,4 +1,5 @@
 <img src="banner.svg" alt="CertScope — a certificate, in plain English" width="900">
+
 # CertScope
 
 Paste a certificate. Read what it says.
