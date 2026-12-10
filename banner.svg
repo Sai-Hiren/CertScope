@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="260" viewBox="0 0 900 260" role="img" aria-label="CertScope — a certificate, in plain English">
+  <defs>
+    <clipPath id="sheetClip">
+      <rect x="0" y="0" width="900" height="260"/>
+    </clipPath>
+    <linearGradient id="ledgeFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d8d0bd" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#c9c0ab" stop-opacity="1"/>
+      <stop offset="1" stop-color="#d8d0bd" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="tooth" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="#f4f0e6"/>
+      <rect width="3" height="1" fill="#efeade" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <g clip-path="url(#sheetClip)">
+    <!-- paper -->
+    <rect width="900" height="260" fill="url(#tooth)"/>
+    <rect width="900" height="260" fill="#f6f2e8" opacity="0.35"/>
+
+    <!-- soft vignette, like a page photographed under a lamp -->
+    <radialGradient id="lamp" cx="0.5" cy="0.15" r="0.85">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#e6dfcd" stop-opacity="0"/>
+    </radialGradient>
+    <rect width="900" height="260" fill="url(#lamp)"/>
+
+    <!-- the printed rule down the left, mirroring the input box on the page -->
+    <line x1="64" y1="0" x2="64" y2="260" stroke="#b5321c" stroke-opacity="0.16" stroke-width="1"/>
+    <line x1="65" y1="0" x2="65" y2="260" stroke="#b5321c" stroke-opacity="0.10" stroke-width="1"/>
+
+    <!-- eyebrow -->
+    <text x="104" y="66" font-family="ui-monospace, Menlo, Consolas, monospace"
+          font-size="10.5" letter-spacing="3.2" fill="#b5321c" font-weight="600">X.509</text>
+    <text x="176" y="66" font-family="ui-monospace, Menlo, Consolas, monospace"
+          font-size="10.5" letter-spacing="3.2" fill="#8a8073">· READ IN THE BROWSER</text>
+
+    <!-- wordmark: one text node, so the words space themselves in any font -->
+    <text x="100" y="136" font-family="Georgia, 'Iowan Old Style', Palatino, 'Palatino Linotype', serif"
+          font-size="66" fill="#1a1712" letter-spacing="-1.6">Cert<tspan font-style="italic">Scope</tspan></text>
+
+    <!-- the sweep: a taper under the wordmark, irregular so it reads as ink rather than a rule -->
+    <path d="M102 154 C 180 150, 260 158, 340 152 C 392 148, 424 153, 452 150"
+          stroke="#b5321c" stroke-opacity="0.22" stroke-width="10"
+          stroke-linecap="round" fill="none"/>
+    <path d="M102 154 C 180 150, 260 158, 340 152 C 392 148, 424 153, 452 150"
+          stroke="#b5321c" stroke-opacity="0.40" stroke-width="4.5"
+          stroke-linecap="round" fill="none"/>
+
+    <!-- standfirst -->
+    <text x="102" y="192" font-family="'Iowan Old Style', Palatino, Georgia, serif"
+          font-size="17" fill="#4a4238">A certificate, in plain English.</text>
+    <text x="102" y="216" font-family="'Iowan Old Style', Palatino, Georgia, serif"
+          font-size="15" fill="#8a8073" font-style="italic">Paste a PEM. Read what it says. Nothing is uploaded.</text>
+
+    <!-- the seal -->
+    <g transform="rotate(-7 766 122)">
+      <circle cx="766" cy="122" r="44" fill="none" stroke="#b5321c" stroke-opacity="0.78" stroke-width="1.6"/>
+      <circle cx="766" cy="122" r="38" fill="none" stroke="#b5321c" stroke-opacity="0.38" stroke-width="1"/>
+      <text x="766" y="134" text-anchor="middle"
+            font-family="'Iowan Old Style', Palatino, Georgia, serif"
+            font-size="31" fill="#b5321c" fill-opacity="0.8" letter-spacing="0.5">CS</text>
+    </g>
+
+    <!-- bottom hairline with the vermilion tab, as on the page -->
+    <rect x="0" y="245" width="900" height="1" fill="url(#ledgeFade)"/>
+    <rect x="104" y="244" width="72" height="3" fill="#b5321c"/>
+  </g>
+</svg>
