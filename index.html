@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CertScope — a certificate, in plain English</title>
+<meta name="author" content="Sai Hiren">
+<meta name="description" content="Paste a PEM certificate and read what it actually says. Parsed in your browser — nothing is uploaded.">
+<style>
+  :root {
+    --paper:    #f4f0e6;
+    --paper-2:  #fbf8f1;
+    --ink:      #1a1712;
+    --ink-2:    #4a4238;
+    --rule:     #d8d0bd;
+    --rule-2:   #e8e1d0;
+    --stamp:    #b5321c;
+    --ochre:    #a8791c;
+    --moss:     #3f6b42;
+    --serif:    "Iowan Old Style", "Palatino Linotype", Palatino,
+                "Book Antiqua", Georgia, "Times New Roman", serif;
+    --mono:     ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    padding: 0 24px 120px;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.7 var(--serif);
+    /* the faint tooth of a printed sheet */
+    background-image:
+      radial-gradient(1200px 600px at 50% -200px, #fdfbf5 0%, transparent 70%),
+      repeating-linear-gradient(0deg, rgba(120,100,60,.022) 0 1px, transparent 1px 3px);
+  }
+
+  .sheet { max-width: 720px; margin: 0 auto; }
+
+  /* ── masthead ─────────────────────────────────────────────── */
+  .masthead {
+    padding: 58px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .title-block { flex: 1 1 auto; min-width: 0; }
+
+  .eyebrow {
+    font: 600 10.5px/1 var(--mono);
+    letter-spacing: .3em;
+    text-transform: uppercase;
+    color: var(--stamp);
+    margin: 0 0 14px;
+  }
+
+  h1 {
+    font: 400 54px/1.02 var(--serif);
+    letter-spacing: -0.024em;
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+  h1 .scope {
+    font-style: italic;
+    /* the one flourish: a hand-drawn underline that sweeps in once */
+    background-image: linear-gradient(transparent 62%, rgba(181,50,28,.18) 62%);
+    background-repeat: no-repeat;
+    background-size: 0% 100%;
+    animation: sweep 1.1s cubic-bezier(.2,.75,.25,1) .25s forwards;
+  }
+  @keyframes sweep { to { background-size: 100% 100%; } }
+
+  .standfirst {
+    font: 400 19px/1.55 var(--serif);
+    color: var(--ink-2);
+    margin: 0;
+    max-width: 40ch;
+  }
+
+  /* the seal: a stamped monogram, slightly off-register like real ink */
+  .seal {
+    flex: 0 0 auto;
+    width: 88px; height: 88px;
+    border: 1.5px solid var(--stamp);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--stamp);
+    font: 600 30px/1 var(--serif);
+    letter-spacing: .02em;
+    transform: rotate(-7deg);
+    opacity: .82;
+    position: relative;
+    text-shadow: 0 0 .5px rgba(181,50,28,.5);
+  }
+  .seal::after {
+    content: "";
+    position: absolute; inset: 5px;
+    border: 1px solid rgba(181,50,28,.42);
+    border-radius: 50%;
+  }
+
+  .hairline {
+    height: 1px;
+    background: var(--rule);
+    margin: 30px 0 0;
+    position: relative;
+  }
+  .hairline::after {
+    content: "";
+    position: absolute; left: 0; top: -1px;
+    height: 3px; width: 72px;
+    background: var(--stamp);
+  }
+
+  /* ── input ────────────────────────────────────────────────── */
+  .entry { padding: 34px 0 0; }
+
+  .field-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font: 600 10.5px/1 var(--mono);
+    letter-spacing: .26em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    margin: 0 0 10px;
+  }
+  .field-label span { letter-spacing: .04em; text-transform: none; color: #8a8073; font-weight: 400; }
+
+  textarea {
+    width: 100%;
+    min-height: 190px;
+    resize: vertical;
+    padding: 16px 18px 16px 60px;
+    background: var(--paper-2);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    font: 12.5px/1.75 var(--mono);
+    /* a ruled margin, like a ledger page */
+    background-image: linear-gradient(90deg,
+      transparent 44px, rgba(181,50,28,.18) 44px, rgba(181,50,28,.18) 45px, transparent 45px);
+    box-shadow: inset 0 1px 2px rgba(90,70,40,.055);
+    transition: border-color .18s, box-shadow .18s;
+  }
+  textarea::placeholder { color: #b3a894; }
+  textarea:focus {
+    outline: none;
+    border-color: var(--ink-2);
+    box-shadow: inset 0 1px 2px rgba(90,70,40,.05), 0 0 0 3px rgba(26,23,18,.07);
+  }
+  textarea.over {
+    border-color: var(--stamp);
+    background-color: #fdf6f2;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font: 600 11px/1 var(--mono);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    padding: 13px 22px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background .16s, color .16s, border-color .16s, transform .06s;
+  }
+  button:active { transform: translateY(1px); }
+
+  .primary {
+    background: var(--ink);
+    color: var(--paper);
+    border: 1px solid var(--ink);
+  }
+  .primary:hover { background: #332c22; border-color: #332c22; }
+
+  .quiet {
+    background: transparent;
+    color: var(--ink-2);
+    border: 1px solid var(--rule);
+  }
+  .quiet:hover { border-color: var(--ink-2); color: var(--ink); }
+
+  .drop-note {
+    font: 400 14px/1.5 var(--serif);
+    color: #8a8073;
+    font-style: italic;
+    margin-left: auto;
+  }
+
+  /* ── error ────────────────────────────────────────────────── */
+  .err {
+    display: none;
+    margin: 22px 0 0;
+    padding: 16px 20px;
+    border-left: 3px solid var(--stamp);
+    background: #fbf1ed;
+    color: #7d2415;
+    font: 400 15px/1.6 var(--serif);
+  }
+  .err.on { display: block; animation: fade .3s ease both; }
+
+  /* ── result ───────────────────────────────────────────────── */
+  #out { display: none; }
+  #out.on { display: block; animation: fade .45s ease both; }
+
+  @keyframes fade {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .verdict {
+    margin: 40px 0 0;
+    padding: 26px 0 26px 24px;
+    border-left: 4px solid var(--ink);
+    background: linear-gradient(90deg, rgba(26,23,18,.035), transparent 65%);
+  }
+  .verdict .kicker {
+    font: 600 10.5px/1 var(--mono);
+    letter-spacing: .26em;
+    text-transform: uppercase;
+    margin: 0 0 10px;
+  }
+  .verdict h2 {
+    font: 400 30px/1.2 var(--serif);
+    letter-spacing: -0.015em;
+    margin: 0 0 8px;
+  }
+  .verdict p { margin: 0; color: var(--ink-2); font-size: 16.5px; }
+
+  .verdict.ok   { border-left-color: var(--moss); }
+  .verdict.ok .kicker { color: var(--moss); }
+  .verdict.warn { border-left-color: var(--ochre); }
+  .verdict.warn .kicker { color: var(--ochre); }
+  .verdict.bad  { border-left-color: var(--stamp); }
+  .verdict.bad .kicker { color: var(--stamp); }
+
+  /* ── the plate: fields set like a printed record ──────────── */
+  .plate { margin: 30px 0 0; border-top: 1px solid var(--ink); }
+
+  .plate-row {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 20px;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--rule-2);
+    align-items: baseline;
+  }
+  .plate-row dt {
+    font: 600 10.5px/1.5 var(--mono);
+    letter-spacing: .17em;
+    text-transform: uppercase;
+    color: #857a68;
+    margin: 0;
+    padding-top: 3px;
+  }
+  .plate-row dd {
+    margin: 0;
+    font-size: 16.5px;
+    word-break: break-word;
+  }
+  .plate-row dd code {
+    font: 13px/1.6 var(--mono);
+    background: rgba(26,23,18,.045);
+    padding: 2px 6px;
+    border-radius: 2px;
+  }
+
+  .yes { color: var(--moss); }
+  .no  { color: var(--stamp); }
+  .pale { color: #857a68; }
+
+  .checkmark { color: var(--moss); font-weight: 600; }
+  .crossmark { color: var(--stamp); font-weight: 600; }
+
+  .notes {
+    margin: 34px 0 0;
+    padding: 22px 24px;
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+  }
+  .notes h3 {
+    font: 600 10.5px/1 var(--mono);
+    letter-spacing: .26em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    margin: 0 0 14px;
+  }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { margin: 0 0 8px; font-size: 16px; color: var(--ink-2); }
+  .notes li:last-child { margin-bottom: 0; }
+
+  /* ── colophon ─────────────────────────────────────────────── */
+  .colophon {
+    margin: 70px 0 0;
+    padding-top: 22px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    gap: 28px;
+    align-items: flex-start;
+  }
+  .byline {
+    font: 400 15px/1.6 var(--serif);
+    color: var(--ink-2);
+    margin: 0;
+  }
+  .byline b {
+    font-weight: 600;
+    color: var(--ink);
+    font-style: italic;
+  }
+  .byline a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid var(--rule);
+    transition: border-color .16s, color .16s;
+  }
+  .byline a:hover { color: var(--stamp); border-color: var(--stamp); }
+
+  .imprint {
+    font: 400 13px/1.6 var(--mono);
+    color: #9a9081;
+    text-align: right;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  @media (max-width: 620px) {
+    body { padding: 0 18px 90px; font-size: 16px; }
+    .masthead { flex-direction: column; padding-top: 40px; }
+    .seal { order: -1; width: 66px; height: 66px; font-size: 23px; }
+    h1 { font-size: 38px; }
+    .standfirst { font-size: 17px; }
+    .plate-row { grid-template-columns: 1fr; gap: 4px; }
+    .colophon { flex-direction: column; }
+    .imprint { text-align: left; }
+    .drop-note { margin-left: 0; width: 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+    h1 .scope { background-size: 100% 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="title-block">
+      <p class="eyebrow">X.509 · read in the browser</p>
+      <h1>Cert<span class="scope">Scope</span></h1>
+      <p class="standfirst">A certificate, in plain English. Paste one and read what it actually says — and whether anything about it is wrong.</p>
+    </div>
+    <div class="seal" aria-hidden="true">CS</div>
+  </header>
+
+  <div class="hairline"></div>
+
+  <section class="entry">
+    <label class="field-label" for="pem">
+      Certificate
+      <span>PEM format</span>
+    </label>
+    <textarea id="pem" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----
+MIIF... your certificate here ...
+-----END CERTIFICATE-----"></textarea>
+    <div class="actions">
+      <button class="primary" onclick="explain()">Explain it</button>
+      <button class="quiet" onclick="example()">Try a sample</button>
+      <button class="quiet" onclick="clearAll()">Clear</button>
+      <span class="drop-note">or drop a .pem file on the box</span>
+    </div>
+    <div class="err" id="err"></div>
+  </section>
+
+  <div id="out"></div>
+
+  <footer class="colophon">
+    <p class="byline">
+      Built by <b>Sai Hiren</b>.<br>
+      Nothing leaves your browser &mdash; there is no server to send it to.
+    </p>
+    <p class="imprint">
+      CertScope<br>
+      no server · no tracking
+    </p>
+  </footer>
+</div>
+
+<script>
+// ---------------------------------------------------------------- DER / ASN.1
+function b64ToDer(b64) {
+  const clean = b64.replace(/\s+/g, "");
+  const bad = clean.replace(/[A-Za-z0-9+/=]/g, "");
+  if (bad) {
+    throw new Error(
+      "it contains " + bad.length + " character(s) that are not valid base64 (" +
+      JSON.stringify(bad.slice(0, 6)) + ")");
+  }
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function readTlv(buf, pos) {
+  const tag = buf[pos++];
+  let len = buf[pos++];
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    len = 0;
+    for (let i = 0; i < n; i++) len = (len << 8) | buf[pos++];
+  }
+  return { tag, len, start: pos, end: pos + len };
+}
+
+function oidString(buf) {
+  const first = buf[0];
+  const parts = [Math.floor(first / 40), first % 40];
+  let val = 0;
+  for (let i = 1; i < buf.length; i++) {
+    val = (val << 7) | (buf[i] & 0x7f);
+    if (!(buf[i] & 0x80)) { parts.push(val); val = 0; }
+  }
+  return parts.join(".");
+}
+
+const OID_NAMES = {
+  "2.5.4.3": "CN", "2.5.4.6": "C", "2.5.4.7": "L", "2.5.4.8": "ST",
+  "2.5.4.10": "O", "2.5.4.11": "OU", "1.2.840.113549.1.9.1": "emailAddress",
+};
+
+function decodeName(buf, pos) {
+  // SEQUENCE of SET of SEQUENCE { OID, value }
+  const seq = readTlv(buf, pos);
+  const attrs = [];
+  let p = seq.start;
+  while (p < seq.end) {
+    const set = readTlv(buf, p);
+    let q = set.start;
+    while (q < set.end) {
+      const inner = readTlv(buf, q);
+      const oidTlv = readTlv(buf, inner.start);
+      const oid = oidString(buf.subarray(oidTlv.start, oidTlv.end));
+      const valTlv = readTlv(buf, oidTlv.end);
+      const raw = buf.subarray(valTlv.start, valTlv.end);
+      let val;
+      if (valTlv.tag === 0x1e) { // BMPString
+        val = "";
+        for (let i = 0; i + 1 < raw.length; i += 2) val += String.fromCharCode((raw[i] << 8) | raw[i + 1]);
+      } else if (valTlv.tag === 0x0c) { // UTF8
+        val = new TextDecoder().decode(raw);
+      } else {
+        val = new TextDecoder("latin1").decode(raw);
+      }
+      attrs.push([OID_NAMES[oid] || oid, val]);
+      q = inner.end;
+    }
+    p = set.end;
+  }
+  return attrs;
+}
+
+function asTime(buf, tlv) {
+  const s = new TextDecoder("latin1").decode(buf.subarray(tlv.start, tlv.end));
+  let y, m, d, H, M, S;
+  if (tlv.tag === 0x17) { // UTCTime
+    y = parseInt(s.slice(0, 2), 10);
+    y += y < 50 ? 2000 : 1900;
+    m = s.slice(2, 4); d = s.slice(4, 6);
+    H = s.slice(6, 8) || "00"; M = s.slice(8, 10) || "00"; S = s.slice(10, 12) || "00";
+  } else { // GeneralizedTime
+    y = parseInt(s.slice(0, 4), 10);
+    m = s.slice(4, 6); d = s.slice(6, 8);
+    H = s.slice(8, 10) || "00"; M = s.slice(10, 12) || "00"; S = s.slice(12, 14) || "00";
+  }
+  return new Date(Date.UTC(y, +m - 1, +d, +H, +M, +S));
+}
+
+function parseCert(der) {
+  const top = readTlv(der, 0);
+  if (top.tag !== 0x30) throw new Error("Not a DER SEQUENCE — is this a certificate?");
+  const cert = readTlv(der, top.start);      // tbsCertificate
+  let p = cert.start;
+
+  const versionTlv = readTlv(der, p);
+  let version = 1;
+  if (versionTlv.tag === 0xa0) {
+    const v = readTlv(der, versionTlv.start);
+    version = (der[v.start] || 0) + 1;
+    p = versionTlv.end;
+  }
+  const serialTlv = readTlv(der, p); p = serialTlv.end;
+  const serial = Array.from(der.subarray(serialTlv.start, serialTlv.end))
+    .map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase().replace(/^00/, "");
+
+  const sigAlgTlv = readTlv(der, p); p = sigAlgTlv.end;
+  const issuerTlv = readTlv(der, p);
+  const issuer = decodeName(der, p); p = issuerTlv.end;
+
+  const validityTlv = readTlv(der, p);
+  let q = validityTlv.start;
+  const nbTlv = readTlv(der, q); q = nbTlv.end;
+  const naTlv = readTlv(der, q);
+  const notBefore = asTime(der, nbTlv);
+  const notAfter = asTime(der, naTlv);
+  p = validityTlv.end;
+
+  const subjectTlv = readTlv(der, p);
+  const subject = decodeName(der, p); p = subjectTlv.end;
+
+  const spkiTlv = readTlv(der, p);
+  const keyInfo = readPublicKey(der, spkiTlv);
+  p = spkiTlv.end;
+
+  // extensions, walk to the [3] block
+  let san = [], isCA = false, keyUsage = [], extOids = [], eku = [], certType = [];
+  let cur = p;
+  while (cur < cert.end) {
+    const tlv = readTlv(der, cur);
+    if (tlv.tag === 0xa3) {
+      const exts = readTlv(der, tlv.start);
+      let e = exts.start;
+      while (e < exts.end) {
+        const ext = readTlv(der, e);
+        const oidTlv = readTlv(der, ext.start);
+        const oid = oidString(der.subarray(oidTlv.start, oidTlv.end));
+        let v = oidTlv.end;
+        let valTlv = readTlv(der, v);
+        if (valTlv.tag === 0x01) { v = valTlv.end; valTlv = readTlv(der, v); }
+        const octets = readTlv(der, valTlv.start);
+        extOids.push(oid);
+        if (oid === "2.5.29.17") { // subjectAltName — octets IS the GeneralNames SEQUENCE
+          let s = octets.start;
+          while (s < octets.end) {
+            const g = readTlv(der, s);
+            const raw = der.subarray(g.start, g.end);
+            if (g.tag === 0x82) san.push(new TextDecoder("latin1").decode(raw));
+            if (g.tag === 0x87) san.push(Array.from(raw).join("."));
+            s = g.end;
+          }
+        }
+        if (oid === "2.5.29.19") { // basicConstraints ::= SEQUENCE { cA BOOLEAN }
+          let s = octets.start;
+          while (s < octets.end) {
+            const b = readTlv(der, s);
+            if (b.tag === 0x01) isCA = der[b.start] !== 0x00;
+            s = b.end;
+          }
+        }
+        if (oid === "2.5.29.15") { // keyUsage BIT STRING
+          keyUsage = decodeKeyUsage(der.subarray(octets.start, octets.end));
+        }
+        if (oid === "2.16.840.1.113730.1.1") { // Netscape Cert Type, legacy
+          certType = decodeCertType(der.subarray(octets.start, octets.end));
+        }
+        if (oid === "2.5.29.37") { // extendedKeyUsage ::= SEQUENCE OF OID
+          let s2 = octets.start;
+          while (s2 < octets.end) {
+            const o = readTlv(der, s2);
+            eku.push(oidString(der.subarray(o.start, o.end)));
+            s2 = o.end;
+          }
+        }
+        e = ext.end;
+      }
+    }
+    cur = tlv.end;
+  }
+
+  // outer signature algorithm
+  const outerSig = readTlv(der, cert.end);
+  const outerOid = readTlv(der, outerSig.start);
+  const sigOid = oidString(der.subarray(outerOid.start, outerOid.end));
+
+  const cn = v => (subject.find(a => a[0] === v) || [, null])[1];
+  const icn = v => (issuer.find(a => a[0] === v) || [, null])[1];
+
+  return {
+    version, serial,
+    subject, issuer,
+    subjectCN: cn("CN"), issuerCN: icn("CN"),
+    notBefore, notAfter, san, isCA, keyUsage, extOids, eku, certType,
+    key: keyInfo,
+    sigName: SIG_NAMES[sigOid] || sigOid,
+    selfSigned: JSON.stringify(subject) === JSON.stringify(issuer),
+  };
+}
+
+const EKU_NAMES = {
+  "1.3.6.1.5.5.7.3.1": "TLS server",
+  "1.3.6.1.5.5.7.3.2": "TLS client",
+  "1.3.6.1.5.5.7.3.3": "code signing",
+  "1.3.6.1.5.5.7.3.4": "email protection",
+  "1.3.6.1.5.5.7.3.8": "time stamping",
+  "1.3.6.1.5.5.7.3.9": "OCSP signing",
+  "1.3.6.1.4.1.311.10.3.3": "encrypting file system",
+  "2.5.29.37.0": "any purpose",
+};
+
+const SIG_NAMES = {
+  "1.2.840.113549.1.1.11": "SHA-256 with RSA",
+  "1.2.840.113549.1.1.12": "SHA-384 with RSA",
+  "1.2.840.113549.1.1.13": "SHA-512 with RSA",
+  "1.2.840.113549.1.1.5": "SHA-1 with RSA (deprecated)",
+  "1.2.840.10045.4.3.2": "ECDSA with SHA-256",
+  "1.2.840.10045.4.3.3": "ECDSA with SHA-384",
+  "1.2.840.113549.1.1.10": "RSASSA-PSS",
+};
+
+function readPublicKey(der, spki) {
+  const algSeq = readTlv(der, spki.start);
+  const algOid = readTlv(der, algSeq.start);
+  const oid = oidString(der.subarray(algOid.start, algOid.end));
+  if (oid === "1.2.840.113549.1.1.1") {
+    const bits = readTlv(der, algSeq.end);
+    const inner = readTlv(der, bits.start + 1);
+    const nTlv = readTlv(der, inner.start);
+    const eTlv = readTlv(der, nTlv.end);
+    // the modulus is a signed INTEGER, so a leading 0x00 is padding, not a bit
+    const mod = der.subarray(nTlv.start, nTlv.end);
+    let lead = 0;
+    if (mod[0] === 0x00) { lead = 8; }
+    else { let b = mod[0]; while (!(b & 0x80)) { b <<= 1; lead++; } }
+    return { type: "RSA", bits: mod.length * 8 - lead, exponent: eTlv.len <= 4 ?
+      Array.from(der.subarray(eTlv.start, eTlv.end)).reduce((a, b) => (a << 8) | b, 0) : null };
+  }
+  if (oid === "1.2.840.10045.2.1") {
+    const curveOid = readTlv(der, algOid.end);
+    const curve = oidString(der.subarray(curveOid.start, curveOid.end));
+    const CURVES = { "1.2.840.10045.3.1.7": ["EC", 256, "P-256"],
+                     "1.3.132.0.34": ["EC", 384, "P-384"],
+                     "1.3.132.0.35": ["EC", 521, "P-521"] };
+    const c = CURVES[curve] || ["EC", null, curve];
+    return { type: c[0], bits: c[1], curve: c[2] };
+  }
+  return { type: "Unknown (" + oid + ")", bits: null };
+}
+
+function decodeCertType(buf) {
+  // Legacy Netscape Cert Type: a BIT STRING whose bits, per RFC, are
+  //   bit 0 SSL client, 1 SSL server, 2 S/MIME, 3 object signing,
+  //   5 SSL CA, 6 S/MIME CA, 7 object-signing CA
+  // ASN.1 BIT STRINGs number bits from the most significant bit, so bit 0
+  // is 0x80, not 0x01.
+  const names = [
+    [0, "SSL client"], [1, "SSL server"], [2, "S/MIME"], [3, "object signing"],
+    [5, "SSL CA"], [6, "S/MIME CA"], [7, "object signing CA"],
+  ];
+  const bytes = buf.subarray(1);
+  const out = [];
+  for (const [bit, name] of names) {
+    const byte = bytes[Math.floor(bit / 8)] || 0;
+    if (byte & (0x80 >> (bit % 8))) out.push(name);
+  }
+  return out;
+}
+
+function decodeKeyUsage(buf) {
+  // BIT STRING: first byte is unused-bit count, then the flags
+  const names = ["digitalSignature", "nonRepudiation", "keyEncipherment",
+                 "dataEncipherment", "keyAgreement", "keyCertSign", "cRLSign",
+                 "encipherOnly", "decipherOnly"];
+  const bytes = buf.subarray(1);
+  const out = [];
+  for (let i = 0; i < names.length; i++) {
+    const byte = bytes[Math.floor(i / 8)] || 0;
+    if (byte & (0x80 >> (i % 8))) out.push(names[i]);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ verdict
+function assess(c) {
+  const now = new Date();
+  const ms = c.notAfter - now;
+  const days = Math.floor(ms / 86400000);
+  const issues = [], notes = [];
+
+  if (now < c.notBefore) issues.push("Not valid yet — the start date is in the future.");
+  else if (ms < 0) issues.push("Expired " + Math.abs(days) + " days ago. Browsers will refuse it.");
+  else if (days <= 30) notes.push("Expires in " + days + " days — renew soon.");
+
+  if (c.selfSigned) notes.push("Self-signed: no third party vouches for it, so browsers show a warning unless you installed the root yourself.");
+  if (c.key.type === "RSA" && c.key.bits && c.key.bits < 2048)
+    issues.push("RSA key is only " + c.key.bits + " bits. 2048 is the minimum anyone accepts now.");
+  if (c.sigName && c.sigName.indexOf("SHA-1") >= 0)
+    issues.push("Signed with SHA-1, which is broken and rejected by modern browsers.");
+  // A missing SAN is only a problem for certificates that identify a host.
+  // Client and code-signing certificates legitimately have none.
+  const ekuNames = (c.eku || []).map(o => EKU_NAMES[o]).filter(Boolean);
+  const ctype = c.certType || [];
+  const isClient = ekuNames.indexOf("TLS client") >= 0 || ctype.indexOf("SSL client") >= 0;
+  const isServer = ekuNames.indexOf("TLS server") >= 0 || ctype.indexOf("SSL server") >= 0;
+  const anyPurpose = ekuNames.indexOf("any purpose") >= 0;
+  const forHost = isServer || (!isClient && !ekuNames.length) || anyPurpose;
+
+  if (!c.san.length && forHost)
+    notes.push("No Subject Alternative Names. Modern browsers ignore the CN field and want SANs.");
+  if (isClient)
+    notes.push("This is a client certificate: it identifies a person or device to a server, not a website. Having no Subject Alternative Names is normal.");
+  if (c.isCA)
+    notes.push("This is a CA certificate — it signs other certificates rather than identifying a website.");
+
+  let level = "ok", title = "This certificate looks fine.";
+  if (issues.length) { level = "bad"; title = "There is a real problem with this certificate."; }
+  else if (notes.length) { level = "warn"; title = "This certificate works, with caveats."; }
+  return { level, title, issues, notes, days };
+}
+
+// ------------------------------------------------------------------- render
+function fmt(d) {
+  if (!d || isNaN(d.getTime())) return "—";
+  try {
+    return d.toISOString().replace("T", " ").replace(".000Z", " UTC");
+  } catch (e) {
+    return "—";
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+}
+
+function explain() {
+  const raw = document.getElementById("pem").value;
+  const errEl = document.getElementById("err");
+  const out = document.getElementById("out");
+  errEl.classList.remove("on");
+  out.classList.remove("on");
+  out.innerHTML = "";
+
+  // People paste all sorts of things. Catch the common mistakes by name
+  // rather than with one generic message.
+  if (/^\s*(Certificate:|Certificate \[)/m.test(raw) && !/BEGIN CERTIFICATE/.test(raw)) {
+    errEl.textContent =
+      "That looks like the output of `openssl x509 -text`. CertScope needs the " +
+      "certificate itself, not its description. Run `openssl x509 -in cert.pem " +
+      "-out leaf.pem` and paste that file, or paste the .pem as-is.";
+    errEl.classList.add("on");
+    return;
+  }
+  if (/BEGIN (RSA |EC |ENCRYPTED )?PRIVATE KEY/.test(raw)) {
+    errEl.textContent =
+      "That is a private key, not a certificate. Never paste a private key into " +
+      "a web page — even a local one. Use the matching .pem or .crt instead.";
+    errEl.classList.add("on");
+    return;
+  }
+
+  const m = raw.match(
+    /-----BEGIN (?:TRUSTED )?CERTIFICATE-----([\s\S]+?)(?:-----END (?:TRUSTED )?CERTIFICATE-----|$)/);
+
+  if (!m) {
+    errEl.textContent =
+      "I could not find a certificate in that. It should start with " +
+      "-----BEGIN CERTIFICATE----- and the base64 lines follow.";
+    errEl.classList.add("on");
+    return;
+  }
+
+  // Documentation sites often print a certificate with the middle of each
+  // line replaced by "..". It is not a certificate, and saying so plainly
+  // is more useful than a decoder error.
+  if (/\.\./.test(m[1])) {
+    errEl.textContent =
+      "This certificate is cut short. Some lines contain \"..\" where the " +
+      "content has been removed — that is how documentation pages show a " +
+      "certificate in abbreviated form. It cannot be decoded. Get the complete " +
+      "file, or if you are testing, press \"Try a sample\".";
+    errEl.classList.add("on");
+    return;
+  }
+
+  let c;
+  try {
+    const der = b64ToDer(m[1]);
+    if (der.length < 200) {
+      throw new Error("only " + der.length + " bytes of data after decoding");
+    }
+    c = parseCert(der);
+  } catch (e) {
+    errEl.textContent =
+      "That does not decode as a certificate (" + e.message + "). " +
+      "Copy the whole .pem file from -----BEGIN CERTIFICATE----- to " +
+      "-----END CERTIFICATE-----, including every base64 line.";
+    errEl.classList.add("on");
+    return;
+  }
+
+  // A DER blob that parses but yields no subject is truncated or not a
+  // certificate. Showing an empty plate would be worse than saying so.
+  if (!c.subjectCN && !c.serial && !c.notBefore) {
+    errEl.textContent =
+      "Decoded the base64, but it is not a certificate I can read. " +
+      "The file may be truncated, or it may not be an X.509 certificate.";
+    errEl.classList.add("on");
+    return;
+  }
+
+  const a = assess(c);
+  const row = (k, v, cls) =>
+    '<div class="plate-row"><dt>' + k + '</dt><dd' +
+    (cls ? ' class="' + cls + '"' : "") + ">" + v + "</dd></div>";
+
+  let html = "";
+  const KICK = { ok: "In good order", warn: "Works, with caveats", bad: "A real problem" };
+  html += '<div class="verdict ' + a.level + '">';
+  html += '<p class="kicker">' + KICK[a.level] + "</p>";
+  html += "<h2>" + esc(a.title) + "</h2>";
+  if (a.level === "ok") html += '<p>Nothing in this certificate would make a browser complain.</p>';
+  if (a.issues.length) html += "<p>" + a.issues.map(esc).join(" ") + "</p>";
+  else if (a.notes.length) html += "<p>" + a.notes.map(esc).join(" ") + "</p>";
+  html += "</div>";
+
+  html += '<dl class="plate">';
+  html += row("Common name", "<code>" + esc(c.subjectCN || "(none)") + "</code>");
+  html += row("Issued by", "<code>" + esc(c.issuerCN || "(none)") + "</code>");
+  html += row("Valid from", "<code>" + fmt(c.notBefore) + "</code>");
+  html += row("Valid until", "<code>" + fmt(c.notAfter) + "</code>",
+    a.days < 0 ? "no" : (a.days <= 30 ? "" : "yes"));
+  html += row("Time left", a.days < 0
+    ? '<span class="no">expired ' + Math.abs(a.days) + " days ago</span>"
+    : "<span class=\"" + (a.days <= 30 ? "" : "yes") + "\">" + a.days + " days</span>");
+  html += row("Alternative names", c.san.length
+    ? "<code>" + c.san.map(esc).join("<br>") + "</code>"
+    : '<span class="no">none</span>');
+  html += row("Public key", "<code>" + esc(c.key.type) +
+    (c.key.bits ? " " + c.key.bits + " bit" : "") +
+    (c.key.curve ? " (" + esc(c.key.curve) + ")" : "") + "</code>");
+  html += row("Signature", "<code>" + esc(c.sigName) + "</code>",
+    a.issues.some(i => i.indexOf("SHA-1") >= 0) ? "no" : "");
+  const ekuLabel = (c.eku || []).map(o => EKU_NAMES[o] || o).join(", ");
+  if (ekuLabel) html += row("Purpose", "<code>" + esc(ekuLabel) + "</code>");
+  else if ((c.certType || []).length)
+    html += row("Purpose", "<code>" + esc(c.certType.join(", ")) +
+      '</code> <span class="pale">(legacy Netscape cert type)</span>');
+  if (c.isCA) html += row("Type", '<span class="pale">CA certificate — signs other certificates</span>');
+  html += row("Self-signed", c.selfSigned
+    ? '<span class="pale">yes — its own issuer</span>'
+    : '<span class="yes">no</span>');
+  html += row("Serial", '<code class="pale">' + esc(c.serial) + "</code>");
+  html += row("Version", "<code>v" + c.version + "</code>");
+  if (c.keyUsage.length)
+    html += row("Key usage", "<code>" + c.keyUsage.join(", ") + "</code>");
+  html += "</dl>";
+
+  if (a.notes.length && a.issues.length) {
+    html += '<div class="notes"><h3>Also worth knowing</h3><ul>';
+    html += a.notes.map(n => "<li>" + esc(n) + "</li>").join("");
+    html += "</ul></div>";
+  }
+
+  out.innerHTML = html;
+  out.classList.add("on");
+  out.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// A sample certificate, generated for this demo. Replace with any real PEM.
+const SAMPLE = `-----BEGIN CERTIFICATE-----
+MIIEnTCCAoWgAwIBAgIJAP27puexFpKAMA0GCSqGSIb3DQEBCwUAMH4xCzAJBgNV
+BAYTAlVTMRMwEQYDVQQIDApDYWxpZm9ybmlhMRYwFAYDVQQHDA1TYW4gRnJhbmNp
+c2NvMQ8wDQYDVQQKDAZCYWRTU0wxMTAvBgNVBAMMKEJhZFNTTCBDbGllbnQgUm9v
+dCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkwHhcNMjYxMjAxMjEwMTQwWhcNMjgxMTMw
+MjEwMTQwWjBvMQswCQYDVQQGEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTEWMBQG
+A1UEBwwNU2FuIEZyYW5jaXNjbzEPMA0GA1UECgwGQmFkU1NMMSIwIAYDVQQDDBlC
+YWRTU0wgQ2xpZW50IENlcnRpZmljYXRlMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A
+MIIBCgKCAQEAxzdfEeseTs/rukjly6MSLHM+Rh0enA3Ai4Mj2sdl31x3SbPoen08
+utVhjPmlxIUdkiMG4+ffe7N+JtDLG75CaxZp9CxytX7kywooRBJsRnQhmQPca8MR
+WAJBIz+w/L+3AFkTIqWBfyT+1VO8TVKPkEpGdLDovZOmzZAASi9/sj+j6gM7AaCi
+DeZTf2ES66abA5pOp60Q6OEdwg/vCUJfarhKDpi9tj3P6qToy9Y4DiBUhOct4MG8
+w5XwmKAC+Vfm8tb7tMiUoU0yvKKOcL6YXBXxB2kPcOYxYNobXavfVBEdwSrjQ7i/
+s3o6hkGQlm9F7JPEuVgbl/Jdwa64OYIqjQIDAQABoy0wKzAJBgNVHRMEAjAAMBEG
+CWCGSAGG+EIBAQQEAwIHgDALBgNVHQ8EBAMCBeAwDQYJKoZIhvcNAQELBQADggIB
+AGLZMc8WPohh2vtj4X5+ISNWSPEb+jFsBR+vqbNZcNyXY+RjUl9fyZaB9cgVMEZ0
+yp8LHSA2IhqA7uI350CyGC85jvl3mWpu3qfY8oHHmtnkxjAnQblibd7fhUGq4t+s
+aLJXykplxpTW3jQIq2mS5VyamLRPb5PLRqhs8SoXf46dnR3VjgEhk0/1Qud0YhGj
+5YoF9qgQr38H6DbA4r748snqRg+nxdwKKexX0jgYTFLt3E+4a6w6Zfe/sIWihikB
+kyy4z6zoJyhl/fW454xBdFD5ZHt77l2b906GLx+FXNmPPSfnUWa93fio3P/7Ve0O
+oNtNTiexqptQC4oKTZeiJoM2/UULn+bSwYUh0nvpMyBCbR1zBI9yBex8s/iXkg4p
+h+9oIOGnXLTp8xzEoOtO+diFPjgUKKp9vc5x4PtZOFW3KvyTGI4vyxXeadeYVQe3
+QjstcwRX2S6LSmDZbV1msGYOjLUulq0nfmkusPPNu1NArednX4gUlUHcZq21eprg
+vygJWui5Es88b6Ycz5wBeeNFFBIxJPAnxg3GuIvbh6yQw4epI6yAHKu11rVFKD1w
+qyNDLTYdxUlysTG9o6MwUkAnvnC16jcUeVvK9DYq0Ax7od+CscvVnlq0SZnl6SRQ
+t5B8/Ne7G12xZbJesLnEkZEIwL3rmlq99hOzkv8rdar/
+-----END CERTIFICATE-----`;
+
+function example() {
+  document.getElementById("pem").value = SAMPLE;
+  document.getElementById("err").textContent = "";
+  document.getElementById("err").classList.remove("on");
+  explain();
+}
+
+function clearAll() {
+  document.getElementById("pem").value = "";
+  document.getElementById("err").classList.remove("on");
+  document.getElementById("err").textContent = "";
+  const out = document.getElementById("out");
+  out.classList.remove("on");
+  out.innerHTML = "";
+}
+
+// drag a file onto the textarea
+document.getElementById("pem").addEventListener("dragover", e => e.preventDefault());
+document.getElementById("pem").addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { document.getElementById("pem").value = r.result; explain(); };
+  r.readAsText(f);
+});
+</script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"cfb6543e268d4ceb92c8170675caa481","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
